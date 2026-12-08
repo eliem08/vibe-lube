@@ -149,7 +149,8 @@ jobs:
   each push, and writes the same summary to the run's page.
 - It fails the check at the chosen severity. Low-confidence findings never fail it.
 - Locally, `vibe-lube inspect . --markdown --fail-on high` gives the same output.
-- The action file is tested against the CLI it calls, but it has not been run on GitHub yet.
+- The action runs on GitHub on every push to this repo (`action-self-test` workflow: install, inspect,
+  summary). The pull-request comment step runs only on pull requests and has not had one yet.
 
 ## Roadmap
 
