@@ -108,6 +108,49 @@ vibe-lube inspect . --write-baseline .vibe-lube-baseline.json   # accept what is
 vibe-lube inspect . --baseline .vibe-lube-baseline.json          # then fail CI only on new problems
 ```
 
+## Check the live app
+
+Some holes only show on the deployed site. `check-url` looks for them from the outside:
+
+```bash
+vibe-lube check-url https://myapp.example.com --i-own-this
+```
+
+- It finds `.env` files and a `.git` folder that anyone can download, recognised by their content (an app that
+  answers every path with its home page is not flagged). Their contents are never printed.
+- It finds the Supabase `service_role` key shipped to browsers.
+- It finds Supabase tables anyone can read with the public anon key. Each table is asked only for its row
+  count (`Prefer: count=exact` on a HEAD request), so no row is ever downloaded.
+
+It runs only on sites you own or may test (`--i-own-this`). It sends GET and HEAD requests only, about 20 in
+all, and refuses private, loopback and internal addresses, including on redirects, so the hosted API cannot be
+aimed at a server's own network.
+
+## On every pull request (GitHub Action)
+
+```yaml
+# .github/workflows/vibe-lube.yml
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: eliem08/vibe-lube@main
+        with:
+          fail-on: critical          # or high, medium, low, never
+          baseline: .vibe-lube-baseline.json   # optional: only new problems
+```
+
+- The action comments the grade and a table of findings on the pull request, updating its own comment on
+  each push, and writes the same summary to the run's page.
+- It fails the check at the chosen severity. Low-confidence findings never fail it.
+- Locally, `vibe-lube inspect . --markdown --fail-on high` gives the same output.
+- The action file is tested against the CLI it calls, but it has not been run on GitHub yet.
+
 ## Roadmap
 
 - GitHub App: inspection on every PR + one-click "book a mechanic" (human expert)

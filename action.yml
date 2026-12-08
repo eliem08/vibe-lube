@@ -1,0 +1,58 @@
+name: vibe-lube
+description: Inspect an AI-built app for leaked keys and security holes on every pull request, and comment the results.
+branding:
+  icon: shield
+  color: red
+inputs:
+  path:
+    description: Folder to inspect
+    default: "."
+  baseline:
+    description: Optional baseline file; only findings not in it are reported
+    default: ""
+  fail-on:
+    description: Fail the check at this severity or worse (critical, high, medium, low, never)
+    default: critical
+  comment:
+    description: Comment the summary on the pull request (needs pull-requests write permission)
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install vibe-lube
+      shell: bash
+      run: python -m pip install --quiet "$ACTION_PATH"
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+    - name: Inspect
+      id: inspect
+      shell: bash
+      env:
+        TARGET: ${{ inputs.path }}
+        BASELINE: ${{ inputs.baseline }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        args=(inspect "$TARGET" --markdown --fail-on "$FAIL_ON")
+        if [ -n "$BASELINE" ]; then args+=(--baseline "$BASELINE"); fi
+        set +e
+        vibe-lube "${args[@]}" > "$RUNNER_TEMP/vibe-lube.md"
+        echo "code=$?" >> "$GITHUB_OUTPUT"
+        cat "$RUNNER_TEMP/vibe-lube.md" >> "$GITHUB_STEP_SUMMARY"
+    - name: Comment on the pull request
+      if: inputs.comment == 'true' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+      run: |
+        gh pr comment "$PR" --repo "$REPO" --body-file "$RUNNER_TEMP/vibe-lube.md" --edit-last \
+          || gh pr comment "$PR" --repo "$REPO" --body-file "$RUNNER_TEMP/vibe-lube.md"
+    - name: Result
+      shell: bash
+      env:
+        CODE: ${{ steps.inspect.outputs.code }}
+      run: exit "$CODE"
