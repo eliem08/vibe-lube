@@ -1,0 +1,18 @@
+name: action self-test
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  run-the-action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run this repo's action on the examples folder
+        uses: ./
+        with:
+          path: examples
+          fail-on: never
+          comment: "false"
