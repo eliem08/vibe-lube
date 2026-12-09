@@ -38,11 +38,13 @@ PKG = __package__ or "app"
 SPEC = importlib.import_module(f"{PKG}._webspec").SPEC
 OPS = {op["id"]: op for op in SPEC["ops"]}
 try:  # optional product routes, e.g. carrier webhooks; each one must authenticate its own caller
-    ROUTES = importlib.import_module(f"{PKG}.routes").ROUTES
+    _routes = importlib.import_module(f"{PKG}.routes")
 except ModuleNotFoundError as e:
     if e.name != f"{PKG}.routes":
         raise
-    ROUTES = {}
+    _routes = None
+ROUTES = getattr(_routes, "ROUTES", {})  # POST path -> handler(self, body)
+GET_ROUTES = getattr(_routes, "GET_ROUTES", {})  # GET path -> handler(self), e.g. a page opened from a link
 MAX_BODY = 5 * 1024 * 1024
 TIMEOUT = 30
 HEADERS = {
@@ -539,6 +541,14 @@ class Handler(BaseHTTPRequestHandler):
             key = self.billing.claim(sid) if sid else None
             html_out = success_page(key, bool(sid)).encode("utf-8")
             self._send(200, html_out, "text/html; charset=utf-8", {"Cache-Control": "no-store"})
+        elif path in GET_ROUTES:  # product pages that check their own access (e.g. an invite token)
+            try:
+                res = GET_ROUTES[path](self)
+            except Exception as e:  # never leak a traceback
+                sys.stderr.write(f"route {path} failed: {e!r}\n")
+                return self._json(500, {"error": "internal error"})
+            if res is not None:
+                self._send(res[0], res[2], res[1], {"Cache-Control": "no-store"})
         else:
             self._json(404, {"error": "not found"})
 
